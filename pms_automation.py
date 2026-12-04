@@ -72,8 +72,26 @@ def parse_rooms(text):
     return results
 
 def get_configure_plan():
-    response = requests.get("https://pms.thinkqraft.com/api/ota/cleartrip/rate-plans")
-    return response.json()['rate_plans']
+    response = requests.get(
+        "https://pms.thinkqraft.com/api/ota/cleartrip/rate-plans",
+        headers={"Accept": "application/json", "User-Agent": "ClearTrip-PMS-Automation/1.0"},
+        timeout=20,
+    )
+    response.raise_for_status()
+
+    try:
+        data = response.json()
+    except requests.exceptions.JSONDecodeError as exc:
+        raise ValueError(
+            f"API returned invalid JSON (HTTP {response.status_code}, "
+            f"Content-Type: {response.headers.get('Content-Type', 'unknown')}): "
+            f"{response.text[:500]}"
+        ) from exc
+
+    if not data.get("success"):
+        raise ValueError(f"API request failed: {data}")
+
+    return data['rate_plans']
 
 
 def sendNotify(title, message):

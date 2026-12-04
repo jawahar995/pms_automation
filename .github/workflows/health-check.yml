@@ -1,0 +1,62 @@
+name: ClearTrip PMS Health Check
+
+# The real trigger is an external cron (cron-job.org) calling this workflow's
+# `dispatches` API at 09:30 IST, Mon-Fri. Dispatch runs are queued immediately,
+# whereas GitHub's own `schedule:` is best-effort and routinely runs 5-30+ min
+# late under load. See README for the cron-job.org setup.
+on:
+  workflow_dispatch:
+
+  # Safety net in case the external cron is down. NOTE: GitHub cron is UTC-only,
+  # so 04:00 UTC = 09:30 IST. Offset to :07 to dodge top-of-hour congestion.
+  # Commented out by default: leaving it on means two runs (and two Chat
+  # reports) per day. Uncomment only if you'd rather have a late report than
+  # no report.
+  # schedule:
+  #   - cron: "7 4 * * 1-5"
+
+# Never let two runs overlap - they'd post duplicate reports to the same space.
+concurrency:
+  group: clear-trip-pms-health-check
+  cancel-in-progress: false
+
+jobs:
+  health-check:
+    runs-on: ubuntu-latest
+    # Audio mode adds a ~30s silent lead per agent (see WAV_LEAD_S in main.py)
+    # plus a browser launch each, so a run is ~5-6 min and a bad run with STT
+    # retries can reach ~12.
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # Renders the questions we speak into the agents' microphones. Without it
+      # main.py falls back to typing (STT untested) rather than failing - so if
+      # this step is ever removed, runs stay green while covering less.
+      - name: Install TTS (flite)
+        run: sudo apt-get update && sudo apt-get install -y flite
+
+      - name: Install Chromium + system libs
+        run: python -m playwright install --with-deps chromium
+
+      - name: Run health check
+        run: python pms_automation.py
+
+      - name: Upload debug logs and failure screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mirrorfly-debug-logs
+          path: |
+            logs/
+            screenshots/
+          retention-days: 7

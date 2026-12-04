@@ -72,7 +72,7 @@ def parse_rooms(text):
     return results
 
 def get_configure_plan():
-    response = requests.get("http://127.0.0.1:8000/api/ota/cleartrip/rate-plans")
+    response = requests.get("https://pms.thinkqraft.com/api/ota/cleartrip/rate-plans")
     return response.json()['rate_plans']
 
 
